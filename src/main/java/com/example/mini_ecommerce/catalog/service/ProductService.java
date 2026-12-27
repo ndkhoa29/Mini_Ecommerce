@@ -206,6 +206,17 @@ public class ProductService {
         return ProductVariantResponse.from(variant);
     }
 
+    @Transactional(readOnly = true)
+    public ProductVariant getVariantEntityById(Long variantId) {
+        return variantRepository.findById(variantId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PRD_001, "Không tìm thấy biến thể id=" + variantId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductVariant> findLowStockVariants(int threshold) {
+        return variantRepository.findLowStockActiveVariants(threshold);
+    }
+
     private String resolveSlug(String requestedSlug, String name) {
         String raw = StringUtils.hasText(requestedSlug) ? requestedSlug : name;
         String slug = SlugUtils.toSlug(raw);
