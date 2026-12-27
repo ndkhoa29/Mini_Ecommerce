@@ -64,7 +64,7 @@ public class ProductService {
                     page.getTotalElements(), page.getTotalPages());
         }
 
-        // Batch load variants and primary images to avoid N+1 queries
+        // Tải theo lô biến thể và ảnh chính để tránh lỗi N+1 query
         Map<Long, List<ProductVariant>> variantsByProduct = variantRepository
                 .findAllByProductIdInAndActiveTrue(productIds).stream()
                 .collect(Collectors.groupingBy(v -> v.getProduct().getId()));

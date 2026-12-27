@@ -42,6 +42,7 @@ spring:
           starttls:
             enable: false
 
+
 management:
   endpoints:
     web:
@@ -50,6 +51,11 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  health:
+    mail:
+      enabled: false
+
+
 
 logging:
   pattern:
