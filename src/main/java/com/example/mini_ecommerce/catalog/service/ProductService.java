@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -213,7 +214,7 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductVariant> getVariantsByIds(java.util.Collection<Long> variantIds) {
+    public List<ProductVariant> getVariantsByIds(Collection<Long> variantIds) {
         if (variantIds == null || variantIds.isEmpty()) {
             return List.of();
         }

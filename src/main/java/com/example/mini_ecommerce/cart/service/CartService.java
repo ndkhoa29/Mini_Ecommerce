@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -97,7 +98,7 @@ public class CartService {
                 .collect(Collectors.toMap(ProductVariant::getId, Function.identity()));
 
         long subtotal = 0L;
-        List<CartItemResponse> itemResponses = new java.util.ArrayList<>(items.size());
+        List<CartItemResponse> itemResponses = new ArrayList<>(items.size());
         for (CartItem item : items) {
             ProductVariant v = variantMap.get(item.getVariantId());
             if (v == null) {
