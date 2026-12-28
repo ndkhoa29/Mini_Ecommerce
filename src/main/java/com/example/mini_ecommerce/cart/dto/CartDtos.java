@@ -32,6 +32,7 @@ public final class CartDtos {
             Long id,
             Long variantId,
             Long productId,
+            Long categoryId,
             String productName,
             String sku,
             Map<String, Object> attributes,

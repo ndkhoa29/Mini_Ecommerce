@@ -110,6 +110,7 @@ public class CartService {
                     item.getId(),
                     v.getId(),
                     v.getProduct().getId(),
+                    v.getProduct().getCategory().getId(),
                     v.getProduct().getName(),
                     v.getSku(),
                     v.getAttributes(),
