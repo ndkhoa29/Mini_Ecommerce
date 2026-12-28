@@ -213,6 +213,14 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
+    public List<ProductVariant> getVariantsByIds(java.util.Collection<Long> variantIds) {
+        if (variantIds == null || variantIds.isEmpty()) {
+            return List.of();
+        }
+        return variantRepository.findAllByIdInWithProduct(variantIds);
+    }
+
+    @Transactional(readOnly = true)
     public List<ProductVariant> findLowStockVariants(int threshold) {
         return variantRepository.findLowStockActiveVariants(threshold);
     }

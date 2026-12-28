@@ -28,4 +28,11 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
             ORDER BY (v.stockOnHand - v.stockReserved) ASC, v.id ASC
             """)
     List<ProductVariant> findLowStockActiveVariants(@Param("threshold") int threshold);
+
+    @Query("""
+            SELECT v FROM ProductVariant v
+            JOIN FETCH v.product p
+            WHERE v.id IN :ids
+            """)
+    List<ProductVariant> findAllByIdInWithProduct(@Param("ids") Collection<Long> ids);
 }
