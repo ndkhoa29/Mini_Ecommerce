@@ -45,4 +45,100 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             @Param("inStock") Boolean inStock,
             Pageable pageable
     );
+
+    // Tìm kiếm full-text tiếng Việt không dấu, xếp hạng theo ts_rank
+    @Query(
+            value = """
+                    SELECT p.* FROM products p
+                    WHERE p.active = true
+                      AND p.search_vector @@ websearch_to_tsquery('simple', immutable_unaccent(:q))
+                      AND (:categoryId IS NULL OR p.category_id = :categoryId)
+                      AND (
+                            :minPrice IS NULL AND :maxPrice IS NULL AND :inStock IS NULL
+                            OR EXISTS (
+                                SELECT 1 FROM product_variants v
+                                WHERE v.product_id = p.id
+                                  AND v.active = true
+                                  AND (:minPrice IS NULL OR v.price >= :minPrice)
+                                  AND (:maxPrice IS NULL OR v.price <= :maxPrice)
+                                  AND (:inStock IS NULL OR :inStock = false OR (v.stock_on_hand - v.stock_reserved) > 0)
+                            )
+                      )
+                    ORDER BY ts_rank(p.search_vector, websearch_to_tsquery('simple', immutable_unaccent(:q))) DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*) FROM products p
+                    WHERE p.active = true
+                      AND p.search_vector @@ websearch_to_tsquery('simple', immutable_unaccent(:q))
+                      AND (:categoryId IS NULL OR p.category_id = :categoryId)
+                      AND (
+                            :minPrice IS NULL AND :maxPrice IS NULL AND :inStock IS NULL
+                            OR EXISTS (
+                                SELECT 1 FROM product_variants v
+                                WHERE v.product_id = p.id
+                                  AND v.active = true
+                                  AND (:minPrice IS NULL OR v.price >= :minPrice)
+                                  AND (:maxPrice IS NULL OR v.price <= :maxPrice)
+                                  AND (:inStock IS NULL OR :inStock = false OR (v.stock_on_hand - v.stock_reserved) > 0)
+                            )
+                      )
+                    """,
+            nativeQuery = true
+    )
+    Page<Product> searchFullText(
+            @Param("q") String q,
+            @Param("categoryId") Long categoryId,
+            @Param("minPrice") Long minPrice,
+            @Param("maxPrice") Long maxPrice,
+            @Param("inStock") Boolean inStock,
+            Pageable pageable
+    );
+
+    // Fallback tìm gần đúng bằng pg_trgm khi full-text không có kết quả
+    @Query(
+            value = """
+                    SELECT p.* FROM products p
+                    WHERE p.active = true
+                      AND similarity(immutable_unaccent(p.name), immutable_unaccent(:q)) >= 0.15
+                      AND (:categoryId IS NULL OR p.category_id = :categoryId)
+                      AND (
+                            :minPrice IS NULL AND :maxPrice IS NULL AND :inStock IS NULL
+                            OR EXISTS (
+                                SELECT 1 FROM product_variants v
+                                WHERE v.product_id = p.id
+                                  AND v.active = true
+                                  AND (:minPrice IS NULL OR v.price >= :minPrice)
+                                  AND (:maxPrice IS NULL OR v.price <= :maxPrice)
+                                  AND (:inStock IS NULL OR :inStock = false OR (v.stock_on_hand - v.stock_reserved) > 0)
+                            )
+                      )
+                    ORDER BY similarity(immutable_unaccent(p.name), immutable_unaccent(:q)) DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*) FROM products p
+                    WHERE p.active = true
+                      AND similarity(immutable_unaccent(p.name), immutable_unaccent(:q)) >= 0.15
+                      AND (:categoryId IS NULL OR p.category_id = :categoryId)
+                      AND (
+                            :minPrice IS NULL AND :maxPrice IS NULL AND :inStock IS NULL
+                            OR EXISTS (
+                                SELECT 1 FROM product_variants v
+                                WHERE v.product_id = p.id
+                                  AND v.active = true
+                                  AND (:minPrice IS NULL OR v.price >= :minPrice)
+                                  AND (:maxPrice IS NULL OR v.price <= :maxPrice)
+                                  AND (:inStock IS NULL OR :inStock = false OR (v.stock_on_hand - v.stock_reserved) > 0)
+                            )
+                      )
+                    """,
+            nativeQuery = true
+    )
+    Page<Product> searchTrigram(
+            @Param("q") String q,
+            @Param("categoryId") Long categoryId,
+            @Param("minPrice") Long minPrice,
+            @Param("maxPrice") Long maxPrice,
+            @Param("inStock") Boolean inStock,
+            Pageable pageable
+    );
 }

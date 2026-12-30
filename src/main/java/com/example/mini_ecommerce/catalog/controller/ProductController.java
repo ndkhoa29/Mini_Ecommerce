@@ -22,13 +22,14 @@ public class ProductController {
 
     @GetMapping
     public PageResponse<ProductSummaryResponse> list(
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long minPrice,
             @RequestParam(required = false) Long maxPrice,
             @RequestParam(required = false) Boolean inStock,
             @PageableDefault(size = 20) Pageable pageable
     ) {
-        return productService.listProducts(categoryId, minPrice, maxPrice, inStock, pageable);
+        return productService.listProducts(q, categoryId, minPrice, maxPrice, inStock, pageable);
     }
 
     @GetMapping("/{id}")

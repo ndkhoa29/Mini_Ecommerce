@@ -47,6 +47,7 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProductSummaryResponse> listProducts(
+            String q,
             Long categoryId,
             Long minPrice,
             Long maxPrice,
@@ -54,10 +55,23 @@ public class ProductService {
             Pageable pageable
     ) {
         int safeSize = Math.min(Math.max(pageable.getPageSize(), 1), MAX_PAGE_SIZE);
-        Pageable safePageable = PageRequest.of(pageable.getPageNumber(), safeSize, pageable.getSort());
+        Page<Product> page;
 
-        Page<Product> page = productRepository.findActiveWithFilters(
-                categoryId, minPrice, maxPrice, inStock, safePageable);
+        if (StringUtils.hasText(q)) {
+            String trimmedQuery = q.trim();
+            Pageable searchPageable = PageRequest.of(pageable.getPageNumber(), safeSize);
+            page = productRepository.searchFullText(
+                    trimmedQuery, categoryId, minPrice, maxPrice, inStock, searchPageable);
+            if (page.isEmpty()) {
+                // Không có kết quả full-text thì fallback sang tìm gần đúng (trigram)
+                page = productRepository.searchTrigram(
+                        trimmedQuery, categoryId, minPrice, maxPrice, inStock, searchPageable);
+            }
+        } else {
+            Pageable safePageable = PageRequest.of(pageable.getPageNumber(), safeSize, pageable.getSort());
+            page = productRepository.findActiveWithFilters(
+                    categoryId, minPrice, maxPrice, inStock, safePageable);
+        }
 
         List<Long> productIds = page.getContent().stream().map(Product::getId).toList();
         if (productIds.isEmpty()) {
