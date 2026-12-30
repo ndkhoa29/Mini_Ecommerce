@@ -7,6 +7,8 @@ import com.example.mini_ecommerce.common.exception.BusinessException;
 import com.example.mini_ecommerce.common.exception.ErrorCode;
 import com.example.mini_ecommerce.common.web.PageResponse;
 import com.example.mini_ecommerce.inventory.service.InventoryService;
+import com.example.mini_ecommerce.notification.event.OrderEvent;
+import com.example.mini_ecommerce.notification.event.OrderEvent.EventType;
 import com.example.mini_ecommerce.order.dto.OrderDtos.CheckoutRequest;
 import com.example.mini_ecommerce.order.dto.OrderDtos.OrderDetailResponse;
 import com.example.mini_ecommerce.order.dto.OrderDtos.OrderSummaryResponse;
@@ -21,6 +23,7 @@ import com.example.mini_ecommerce.voucher.service.VoucherService;
 import com.example.mini_ecommerce.voucher.service.VoucherService.AppliedVoucher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +53,7 @@ public class OrderService {
     private final CartService cartService;
     private final InventoryService inventoryService;
     private final VoucherService voucherService;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final Duration reservationTtl;
@@ -61,6 +65,7 @@ public class OrderService {
             CartService cartService,
             InventoryService inventoryService,
             VoucherService voucherService,
+            ApplicationEventPublisher eventPublisher,
             Clock clock,
             PlatformTransactionManager transactionManager,
             @Value("${shop.reservation-ttl-minutes:15}") long reservationTtlMinutes,
@@ -71,6 +76,7 @@ public class OrderService {
         this.cartService = cartService;
         this.inventoryService = inventoryService;
         this.voucherService = voucherService;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.reservationTtl = Duration.ofMinutes(reservationTtlMinutes);
@@ -168,6 +174,10 @@ public class OrderService {
         }
 
         cartService.clearCart(userId);
+        publishOrderEvent(EventType.ORDER_CREATED, order);
+        if (order.getStatus() == OrderStatus.PAID) {
+            publishOrderEvent(EventType.ORDER_PAID, order);
+        }
         return OrderDetailResponse.from(order, savedItems);
     }
 
@@ -201,6 +211,7 @@ public class OrderService {
         transitionStatus(order, OrderStatus.CANCELLED, now);
         List<OrderItem> items = orderItemRepository.findAllByOrderIdOrderByIdAsc(order.getId());
         releaseStockAndVoucher(order, items);
+        publishOrderEvent(EventType.ORDER_CANCELLED, order);
         log.info("Order cancelled by user (orderCode={}, userId={}, at={})", order.getOrderCode(), userId, now);
         return OrderDetailResponse.from(order, items);
     }
@@ -225,6 +236,11 @@ public class OrderService {
         List<OrderItem> items = orderItemRepository.findAllByOrderIdOrderByIdAsc(order.getId());
         if (targetStatus == OrderStatus.CANCELLED && previousStatus == OrderStatus.PENDING_PAYMENT) {
             releaseStockAndVoucher(order, items);
+        }
+        if (targetStatus == OrderStatus.SHIPPED) {
+            publishOrderEvent(EventType.ORDER_SHIPPED, order);
+        } else if (targetStatus == OrderStatus.CANCELLED) {
+            publishOrderEvent(EventType.ORDER_CANCELLED, order);
         }
 
         log.info("Order status changed by ADMIN (orderCode={}, {} -> {}, at={})",
@@ -254,6 +270,7 @@ public class OrderService {
             transitionStatus(order, OrderStatus.EXPIRED, now);
             List<OrderItem> items = orderItemRepository.findAllByOrderIdOrderByIdAsc(order.getId());
             releaseStockAndVoucher(order, items);
+            publishOrderEvent(EventType.ORDER_EXPIRED, order);
             log.info("Order expired by job (orderCode={}, at={})", order.getOrderCode(), now);
         });
     }
@@ -282,6 +299,7 @@ public class OrderService {
         for (OrderItem item : items) {
             inventoryService.commit(item.getVariantId(), order.getId(), item.getQuantity());
         }
+        publishOrderEvent(EventType.ORDER_PAID, order);
         log.info("Order marked PAID (orderCode={}, at={})", order.getOrderCode(), now);
     }
 
@@ -308,6 +326,7 @@ public class OrderService {
         order.setStatus(OrderStatus.PAID);
         order.setReservedUntil(null);
         order.setUpdatedAt(now);
+        publishOrderEvent(EventType.ORDER_PAID, order);
         log.info("Restored expired order to PAID after late callback (orderCode={}, at={})",
                 order.getOrderCode(), now);
         return true;
@@ -344,6 +363,16 @@ public class OrderService {
     private Pageable sanitizePageable(Pageable pageable) {
         int safeSize = Math.min(Math.max(pageable.getPageSize(), 1), MAX_PAGE_SIZE);
         return PageRequest.of(pageable.getPageNumber(), safeSize);
+    }
+
+    private void publishOrderEvent(EventType type, Order order) {
+        eventPublisher.publishEvent(new OrderEvent(
+                type,
+                order.getId(),
+                order.getOrderCode(),
+                order.getUserId(),
+                order.getTotalAmount()
+        ));
     }
 
     private void sleepBackoff(int attempt) {
