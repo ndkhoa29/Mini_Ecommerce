@@ -258,6 +258,61 @@ public class OrderService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public Order getOrderEntityForUser(Long userId, Long orderId) {
+        return orderRepository.findByIdAndUserId(orderId, userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORD_001, "Không tìm thấy đơn hàng id=" + orderId));
+    }
+
+    @Transactional(readOnly = true)
+    public Order getOrderEntityById(Long orderId) {
+        return orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ORD_001, "Không tìm thấy đơn hàng id=" + orderId));
+    }
+
+    // Chốt đơn PAID và xuất kho thật khi thanh toán thành công
+    @Transactional
+    public void markOrderPaid(Long orderId) {
+        Order order = getOrderEntityById(orderId);
+        Instant now = Instant.now(clock);
+        transitionStatus(order, OrderStatus.PAID, now);
+        order.setReservedUntil(null);
+
+        List<OrderItem> items = orderItemRepository.findAllByOrderIdOrderByIdAsc(order.getId());
+        for (OrderItem item : items) {
+            inventoryService.commit(item.getVariantId(), order.getId(), item.getQuantity());
+        }
+        log.info("Order marked PAID (orderCode={}, at={})", order.getOrderCode(), now);
+    }
+
+    // Xử lý callback thanh toán thành công đến sau khi đơn đã EXPIRED
+    // Trả true nếu còn đủ hàng để khôi phục đơn về PAID, false nếu hết hàng (cần NEEDS_REFUND)
+    @Transactional
+    public boolean tryRestoreExpiredOrderToPaid(Long orderId) {
+        Order order = getOrderEntityById(orderId);
+        if (order.getStatus() != OrderStatus.EXPIRED) {
+            return false;
+        }
+        List<OrderItem> items = orderItemRepository.findAllByOrderIdOrderByIdAsc(order.getId());
+        try {
+            for (OrderItem item : items) {
+                inventoryService.reserve(item.getVariantId(), order.getId(), item.getQuantity());
+                inventoryService.commit(item.getVariantId(), order.getId(), item.getQuantity());
+            }
+        } catch (BusinessException ex) {
+            log.warn("Cannot restore expired order {} due to stock: {}", order.getOrderCode(), ex.getMessage());
+            return false;
+        }
+
+        Instant now = Instant.now(clock);
+        order.setStatus(OrderStatus.PAID);
+        order.setReservedUntil(null);
+        order.setUpdatedAt(now);
+        log.info("Restored expired order to PAID after late callback (orderCode={}, at={})",
+                order.getOrderCode(), now);
+        return true;
+    }
+
     private void releaseStockAndVoucher(Order order, List<OrderItem> items) {
         for (OrderItem item : items) {
             inventoryService.release(item.getVariantId(), order.getId(), item.getQuantity());

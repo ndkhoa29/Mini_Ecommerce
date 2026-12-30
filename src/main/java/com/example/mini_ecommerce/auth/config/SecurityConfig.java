@@ -48,7 +48,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/categories", "/api/v1/products", "/api/v1/products/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // Callback thanh toán (xác thực bằng chữ ký HMAC)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/vnpay/**", "/api/v1/payments/mock/**").permitAll()
                         // Actuator: health & info công khai, còn lại chỉ ADMIN
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
